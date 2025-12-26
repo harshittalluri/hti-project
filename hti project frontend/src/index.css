@@ -35,3 +35,59 @@
     @apply bg-background text-foreground;
   }
 }
+/* 🔔 Floating alert panel */
+.floating-alerts {
+  position: fixed;
+  top: 80px;
+  right: 20px;
+  width: 320px;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+  z-index: 100;
+  padding: 1rem;
+  border-top: 4px solid #ef4444;
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.floating-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: .6rem;
+}
+
+.floating-header h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: #b91c1c;
+}
+
+.floating-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.floating-alert-item {
+  background: #ffeef0;
+  border-left: 4px solid #ef4444;
+  padding: 0.8rem;
+  border-radius: 8px;
+}
+
+.floating-alert-item small {
+  color: #555;
+  font-size: 0.8rem;
+}
+.clickable-row {
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.clickable-row:hover {
+  background: rgba(0, 123, 255, 0.08);
+}

@@ -1,265 +1,466 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useState, useRef } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  Users,
+  Shield,
+  Activity,
+  Bell,
+  Cpu,
+  Download,
+  X,
+  LogOut,
+  Plus,
+  UserPlus,
+  Eye,
+  Trash2,
+} from "lucide-react";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import {
+  getParents,
+  createParent,
+  addChild,
+  getChildrenByParent,
+} from "../services/api";
+import axios from "axios";
+import { clearAuth } from "../services/auth";
+import "./Dashboard.css";
 
-export default function AdminDashboard(){
-  const [summary,setSummary]=useState(null)
-  const [children,setChildren]=useState([])
-  const [selectedChild,setSelectedChild]=useState(null)
-  const [loading,setLoading]=useState(true)
-  const [error,setError]=useState(null)
+export default function AdminDashboard() {
+  const [parents, setParents] = useState([]);
+  const [children, setChildren] = useState([]);
+  const [selectedParent, setSelectedParent] = useState(null);
+  const [showParentModal, setShowParentModal] = useState(false);
+  const [showChildModal, setShowChildModal] = useState(false);
+  const [showChildrenPopup, setShowChildrenPopup] = useState(false);
+  const [parentData, setParentData] = useState({
+    name: "",
+    email: "",
+    address: "",
+    extraDetails: "",
+  });
+  const [childData, setChildData] = useState({
+    name: "",
+    age: "",
+  });
+  const overlayRef = useRef();
 
-  const mockSummary={
-    totalMembers:124,
-    totalChildren:60,
-    totalParents:58,
-    devicesOnline:48,
-    hazardZones:12,
-    activeAlerts:2
-  }
+  useEffect(() => {
+    loadParents();
+  }, []);
 
-  const mockChildren=[
-    {
-      id:'C001',
-      firstName:'Aarav',
-      lastName:'Shah',
-      dob:'2018-05-12',
-      age:7,
-      school:'Greenwood Intl',
-      medicalInfo:'None',
-      homeLocation:'Block A, Flat 12',
-      lastGps:{lat:28.6139,lng:77.209, timestamp:'2025-10-29T15:12:00Z'},
-      lastAlert:null,
-      registeredAt:'2025-01-10T09:30:00Z',
-      deviceId:'D1001',
-      parents:[{id:'P01',firstName:'Rohit',lastName:'Shah',email:'rohit@example.com',phone:'+91-9876543210',address:'Flat 12, Block A',lastLoginAt:'2025-10-29T13:00:00Z'}]
-    },
-    {
-      id:'C002',
-      firstName:'Maya',
-      lastName:'Kumar',
-      dob:'2017-11-02',
-      age:8,
-      school:'St Marys',
-      medicalInfo:'Peanut allergy',
-      homeLocation:'Block B, Flat 3',
-      lastGps:{lat:28.6145,lng:77.205, timestamp:'2025-10-30T07:45:00Z'},
-      lastAlert:{type:'hazard_zone',message:'Near solar fence'},
-      registeredAt:'2025-02-22T11:00:00Z',
-      deviceId:'D1002',
-      parents:[{id:'P02',firstName:'Neha',lastName:'Kumar',email:'neha@example.com',phone:'+91-9123456780',address:'Flat 3, Block B',lastLoginAt:'2025-10-30T06:50:00Z'}]
+  const loadParents = async () => {
+    try {
+      const res = await getParents();
+      setParents(res.data);
+    } catch (err) {
+      console.error("Error loading parents:", err);
     }
-  ]
+  };
 
-  useEffect(()=>{
-    async function load(){
-      setLoading(true)
-      try{
-        const s=await fetch('/api/admin/summary').then(r=>r.ok? r.json():null).catch(()=>null)
-        const ch=await fetch('/api/admin/children').then(r=>r.ok? r.json():null).catch(()=>null)
-        setSummary(s||mockSummary)
-        setChildren(ch&&Array.isArray(ch)&&ch.length?ch:mockChildren)
-      }catch(e){
-        setError('Failed to load data')
-        setSummary(mockSummary)
-        setChildren(mockChildren)
-      }finally{setLoading(false)}
+  const loadChildren = async (parentId) => {
+    try {
+      const res = await getChildrenByParent(parentId);
+      setChildren(res.data);
+    } catch (err) {
+      console.error("Error loading children:", err);
     }
-    load()
-  },[])
+  };
 
-  function formatDate(iso){
-    try{return new Date(iso).toLocaleString()}catch(e){return iso}
-  }
+  const handleAddParent = async (e) => {
+    e.preventDefault();
+    await createParent(parentData);
+    setParentData({ name: "", email: "", address: "", extraDetails: "" });
+    setShowParentModal(false);
+    loadParents();
+  };
 
-  function openChild(child){setSelectedChild(child)}
-  function closeModal(){setSelectedChild(null)}
+  const handleAddChild = async (e) => {
+    e.preventDefault();
+    if (!selectedParent) {
+      alert("Select a parent first!");
+      return;
+    }
 
-  function exportCSV(){
-    const headers=["Child ID","Name","DOB","Age","School","Medical Info","Home Location","Device ID","Last GPS Lat","Last GPS Lng","Last Seen"]
-    const rows=children.map(c=>[
-      c.id,
-      `${c.firstName} ${c.lastName}`,
-      c.dob||'',
-      c.age||'',
-      c.school||'',
-      c.medicalInfo||'',
-      c.homeLocation||'',
-      c.deviceId||'',
-      c.lastGps?.lat||'',
-      c.lastGps?.lng||'',
-      c.lastGps?.timestamp? formatDate(c.lastGps.timestamp):''
-    ])
-    const csv=[headers.join(','),...rows.map(r=>r.map(cell=>`"${String(cell).replace(/"/g,'""')}"`).join(','))].join('\n')
-    const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'})
-    const url=URL.createObjectURL(blob)
-    const a=document.createElement('a')
-    a.href=url
-    a.download='children_export.csv'
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    URL.revokeObjectURL(url)
-  }
+    const deviceId = `D${1000 + (children.length + 1)}`;
+    const lastSeen = new Date().toLocaleString("en-GB");
+    const alert = Math.random() < 0.3 ? "Near solar fence" : "—";
+
+    await addChild(selectedParent.id, {
+      ...childData,
+      deviceId,
+      lastSeen,
+      alert,
+    });
+
+    setChildData({ name: "", age: "" });
+    setShowChildModal(false);
+    loadChildren(selectedParent.id);
+  };
+
+  const handleViewChildren = async (parent) => {
+    setSelectedParent(parent);
+    await loadChildren(parent.id);
+    setShowChildrenPopup(true);
+  };
+
+  const handleDeleteParent = async (parentId) => {
+    if (!window.confirm("Are you sure you want to delete this parent?")) return;
+    try {
+      await axios.delete(`http://localhost:8080/api/parents/${parentId}`);
+      loadParents();
+    } catch (err) {
+      console.error("Error deleting parent:", err);
+      alert("Failed to delete parent.");
+    }
+  };
+
+  const handleLogout = () => {
+    clearAuth();
+    window.location.href = "/login";
+  };
+
+  const handleExportCSV = () => {
+    const csvRows = [
+      ["Parent ID", "Parent Name", "Email", "Address", "Extra Details"],
+      ...parents.map((p) => [
+        p.id,
+        p.name,
+        p.email,
+        p.address || "",
+        p.extraDetails || "",
+      ]),
+    ];
+    const csvString = csvRows.map((r) => r.join(",")).join("\n");
+    const blob = new Blob([csvString], { type: "text/csv" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "parents_data.csv";
+    link.click();
+  };
+
+  const handleOverlayClick = (e) => {
+    if (e.target === overlayRef.current) {
+      setShowChildrenPopup(false);
+    }
+  };
 
   return (
-    <div className="p-6 bg-gray-50 min-h-screen">
-      <div className="max-w-7xl mx-auto">
-        <div className="flex items-center justify-between mb-6 bg-white p-4 rounded-lg shadow-sm">
-        <h1 className="text-2xl font-semibold">🛠️ Admin Dashboard</h1>
-        <div className="flex gap-3">
-          <button onClick={exportCSV} className="px-4 py-2 bg-blue-600 text-white rounded">Export CSV</button>
-          <button
-            onClick={() => {
-              localStorage.removeItem("user")
-              window.location.href = "/login"
-            }}
-            className="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600"
+    <div className="admin-page">
+      {/* HEADER */}
+      <header className="admin-header">
+        <div className="header-left">
+          <Shield size={26} />
+          <h1>SafeTrack Admin Dashboard</h1>
+        </div>
+        <div className="header-right">
+          <Button
+            onClick={handleExportCSV}
+            className="btn btn-export flex gap-2"
           >
-            Logout
-          </button>
+            <Download size={16} /> Export CSV
+          </Button>
+          <Button onClick={handleLogout} className="btn btn-logout flex gap-2">
+            <LogOut size={16} /> Logout
+          </Button>
         </div>
+      </header>
+
+      {/* STATS */}
+      <section className="stats-section">
+        {[
+          { title: "Total Parents", value: parents.length, icon: <Users /> },
+          { title: "Total Children", value: children.length, icon: <Activity /> },
+          { title: "Devices Online", value: "48", icon: <Cpu /> },
+          { title: "Active Alerts", value: "2", icon: <Bell /> },
+        ].map((item, i) => (
+          <motion.div
+            key={i}
+            className="stat-card"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: i * 0.1 }}
+          >
+            <div className="stat-icon">{item.icon}</div>
+            <p className="stat-title">{item.title}</p>
+            <p className="stat-value">{item.value}</p>
+          </motion.div>
+        ))}
+      </section>
+
+      {/* CONTROLS */}
+      <div className="control-bar">
+        <Button
+          onClick={() => setShowParentModal(true)}
+          className="bg-blue-600 hover:bg-blue-700"
+        >
+          <UserPlus size={16} className="mr-2" /> Add Parent
+        </Button>
+        <p className="text-gray-500">{parents.length} total parent records</p>
       </div>
 
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-          <div className="p-4 bg-white rounded shadow">
-            <div className="text-sm text-gray-500">Total Members</div>
-            <div className="text-2xl font-bold">{summary? summary.totalMembers:'-'}</div>
-          </div>
-          <div className="p-4 bg-white rounded shadow">
-            <div className="text-sm text-gray-500">Children Registered</div>
-            <div className="text-2xl font-bold">{summary? summary.totalChildren:'-'}</div>
-          </div>
-          <div className="p-4 bg-white rounded shadow">
-            <div className="text-sm text-gray-500">Parents Registered</div>
-            <div className="text-2xl font-bold">{summary? summary.totalParents:'-'}</div>
-          </div>
-          <div className="p-4 bg-white rounded shadow">
-            <div className="text-sm text-gray-500">Devices Online</div>
-            <div className="text-2xl font-bold">{summary? summary.devicesOnline:'-'}</div>
-          </div>
-          <div className="p-4 bg-white rounded shadow">
-            <div className="text-sm text-gray-500">Hazard Zones</div>
-            <div className="text-2xl font-bold">{summary? summary.hazardZones:'-'}</div>
-          </div>
-          <div className="p-4 bg-white rounded shadow">
-            <div className="text-sm text-gray-500">Active Alerts</div>
-            <div className="text-2xl font-bold">{summary? summary.activeAlerts:'-'}</div>
-          </div>
-        </div>
-
-        <div className="bg-white rounded shadow p-4">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-medium">Children</h2>
-            <div className="text-sm text-gray-500">{loading? 'Loading...': `${children.length} records`}</div>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">ID</th>
-                  <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Name</th>
-                  <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Age</th>
-                  <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">School</th>
-                  <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Home</th>
-                  <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Device</th>
-                  <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Last Seen</th>
-                  <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Alert</th>
-                  <th className="px-4 py-2 text-right text-xs font-medium text-gray-500">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
-                {children.map(child=> (
-                  <tr key={child.id} className="hover:bg-gray-50">
-                    <td className="px-4 py-2 text-sm">{child.id}</td>
-                    <td className="px-4 py-2 text-sm">{child.firstName} {child.lastName}</td>
-                    <td className="px-4 py-2 text-sm">{child.age}</td>
-                    <td className="px-4 py-2 text-sm">{child.school}</td>
-                    <td className="px-4 py-2 text-sm">{child.homeLocation}</td>
-                    <td className="px-4 py-2 text-sm">{child.deviceId}</td>
-                    <td className="px-4 py-2 text-sm">{child.lastGps?.timestamp? formatDate(child.lastGps.timestamp):'—'}</td>
-                    <td className="px-4 py-2 text-sm">{child.lastAlert? child.lastAlert.message:'—'}</td>
-                    <td className="px-4 py-2 text-sm text-right">
-                      <div className="flex justify-end gap-2">
-                        <button onClick={()=>openChild(child)} className="px-3 py-1 bg-indigo-600 text-white rounded text-sm">View</button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {selectedChild && (
-          <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
-            <div className="bg-white rounded-lg max-w-3xl w-full p-6">
-              <div className="flex items-start justify-between">
-                <h3 className="text-lg font-medium">{selectedChild.firstName} {selectedChild.lastName}</h3>
-                <button onClick={closeModal} className="text-gray-500">Close</button>
-              </div>
-
-              <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <div className="text-sm text-gray-500">Child ID</div>
-                  <div className="font-medium">{selectedChild.id}</div>
-                </div>
-                <div>
-                  <div className="text-sm text-gray-500">DOB</div>
-                  <div className="font-medium">{selectedChild.dob}</div>
-                </div>
-                <div>
-                  <div className="text-sm text-gray-500">Age</div>
-                  <div className="font-medium">{selectedChild.age}</div>
-                </div>
-                <div>
-                  <div className="text-sm text-gray-500">School</div>
-                  <div className="font-medium">{selectedChild.school}</div>
-                </div>
-                <div className="md:col-span-2">
-                  <div className="text-sm text-gray-500">Medical Info</div>
-                  <div className="font-medium">{selectedChild.medicalInfo||'—'}</div>
-                </div>
-                <div className="md:col-span-2">
-                  <div className="text-sm text-gray-500">Home Location</div>
-                  <div className="font-medium">{selectedChild.homeLocation}</div>
-                </div>
-                <div>
-                  <div className="text-sm text-gray-500">Device ID</div>
-                  <div className="font-medium">{selectedChild.deviceId}</div>
-                </div>
-                <div>
-                  <div className="text-sm text-gray-500">Last Seen</div>
-                  <div className="font-medium">{selectedChild.lastGps?.timestamp? formatDate(selectedChild.lastGps.timestamp):'—'}</div>
-                </div>
-              </div>
-
-              <div className="mt-6">
-                <h4 className="text-md font-semibold mb-2">Parents / Guardians</h4>
-                <div className="space-y-3">
-                  {selectedChild.parents.map(p=> (
-                    <div key={p.id} className="p-3 bg-gray-50 rounded">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <div className="font-medium">{p.firstName} {p.lastName}</div>
-                          <div className="text-sm text-gray-500">{p.email}</div>
-                          <div className="text-sm text-gray-500">{p.phone}</div>
-                        </div>
-                        <div className="text-sm text-gray-500">Last login: {p.lastLoginAt? formatDate(p.lastLoginAt):'—'}</div>
-                      </div>
+      {/* TABLE */}
+      <section className="table-section">
+        <h2>Parent Records</h2>
+        <div className="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Parent ID</th>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Address</th>
+                <th>Extra Details</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {parents.map((parent) => (
+                <tr key={parent.id}>
+                  <td>{parent.id}</td>
+                  <td>{parent.name}</td>
+                  <td>{parent.email}</td>
+                  <td>{parent.address || "—"}</td>
+                  <td>{parent.extraDetails || "—"}</td>
+                  <td>
+                    <div className="flex gap-2 justify-center">
+                      <Button
+                        onClick={() => {
+                          setSelectedParent(parent);
+                          setShowChildModal(true);
+                        }}
+                        className="bg-green-600 hover:bg-green-700 text-white"
+                      >
+                        <Plus size={14} className="mr-1" /> Add Child
+                      </Button>
+                      <Button
+                        onClick={() => handleViewChildren(parent)}
+                        className="bg-blue-500 hover:bg-blue-600 text-white"
+                      >
+                        <Eye size={14} className="mr-1" /> View Children
+                      </Button>
+                      <Button
+                        onClick={() => handleDeleteParent(parent.id)}
+                        className="bg-red-600 hover:bg-red-700 text-white"
+                      >
+                        <Trash2 size={14} className="mr-1" /> Delete
+                      </Button>
                     </div>
-                  ))}
+                  </td>
+                </tr>
+              ))}
+              {parents.length === 0 && (
+                <tr>
+                  <td colSpan="6" className="text-center py-4 text-gray-400">
+                    No parent records found.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Add Parent Modal */}
+      <AnimatePresence>
+        {showParentModal && (
+          <motion.div
+            className="fixed inset-0 bg-black/40 flex items-center justify-center z-50"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            <motion.div
+              className="bg-white rounded-xl p-6 w-96 shadow-lg"
+              initial={{ scale: 0.9 }}
+              animate={{ scale: 1 }}
+              exit={{ scale: 0.9 }}
+            >
+              <h2 className="text-xl font-semibold mb-4 text-blue-700">
+                Add Parent
+              </h2>
+              <form onSubmit={handleAddParent} className="space-y-3">
+                <Input
+                  placeholder="Parent Name"
+                  value={parentData.name}
+                  onChange={(e) =>
+                    setParentData({ ...parentData, name: e.target.value })
+                  }
+                  required
+                />
+                <Input
+                  placeholder="Email"
+                  type="email"
+                  value={parentData.email}
+                  onChange={(e) =>
+                    setParentData({ ...parentData, email: e.target.value })
+                  }
+                  required
+                />
+                <Input
+                  placeholder="Address"
+                  value={parentData.address}
+                  onChange={(e) =>
+                    setParentData({ ...parentData, address: e.target.value })
+                  }
+                />
+                <Input
+                  placeholder="Extra Details"
+                  value={parentData.extraDetails}
+                  onChange={(e) =>
+                    setParentData({
+                      ...parentData,
+                      extraDetails: e.target.value,
+                    })
+                  }
+                />
+                <div className="flex justify-end gap-3">
+                  <Button
+                    type="button"
+                    onClick={() => setShowParentModal(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    className="bg-blue-600 hover:bg-blue-700 text-white"
+                  >
+                    Add
+                  </Button>
                 </div>
-              </div>
-
-              <div className="mt-6 flex justify-end">
-                <button onClick={closeModal} className="px-4 py-2 bg-gray-200 rounded">Close</button>
-              </div>
-            </div>
-          </div>
+              </form>
+            </motion.div>
+          </motion.div>
         )}
+      </AnimatePresence>
 
-      </div>
+      {/* Add Child Modal */}
+      <AnimatePresence>
+        {showChildModal && selectedParent && (
+          <motion.div
+            className="fixed inset-0 bg-black/40 flex items-center justify-center z-50"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            <motion.div
+              className="bg-white rounded-xl p-6 w-96 shadow-lg"
+              initial={{ scale: 0.9 }}
+              animate={{ scale: 1 }}
+              exit={{ scale: 0.9 }}
+            >
+              <h2 className="text-xl font-semibold mb-4 text-green-700">
+                Add Child for {selectedParent.name}
+              </h2>
+              <form onSubmit={handleAddChild} className="space-y-3">
+                <Input
+                  placeholder="Child Name"
+                  value={childData.name}
+                  onChange={(e) =>
+                    setChildData({ ...childData, name: e.target.value })
+                  }
+                  required
+                />
+                <Input
+                  placeholder="Age"
+                  type="number"
+                  value={childData.age}
+                  onChange={(e) =>
+                    setChildData({ ...childData, age: e.target.value })
+                  }
+                  required
+                />
+                <div className="flex justify-end gap-3">
+                  <Button
+                    type="button"
+                    onClick={() => setShowChildModal(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    className="bg-green-600 hover:bg-green-700 text-white"
+                  >
+                    Add
+                  </Button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* View Children Popup */}
+      <AnimatePresence>
+        {showChildrenPopup && selectedParent && (
+          <motion.div
+            ref={overlayRef}
+            onClick={handleOverlayClick}
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-6"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            <motion.div
+              className="bg-white rounded-2xl p-6 w-full max-w-4xl shadow-xl relative"
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+            >
+              <button
+                onClick={() => setShowChildrenPopup(false)}
+                className="absolute top-3 right-3 bg-gray-100 hover:bg-gray-200 p-2 rounded-full"
+              >
+                <X size={18} />
+              </button>
+
+              <h2 className="text-2xl font-semibold mb-4 text-blue-700 flex items-center gap-2">
+                Children of {selectedParent.name}
+              </h2>
+
+              {children.length === 0 ? (
+                <p className="text-gray-500 text-center py-4">
+                  No children found for this parent.
+                </p>
+              ) : (
+                <table className="w-full mt-2 border-collapse">
+                  <thead>
+                    <tr className="bg-blue-50 text-gray-700">
+                      <th className="p-2 text-left">ID</th>
+                      <th className="p-2 text-left">Name</th>
+                      <th className="p-2 text-left">Age</th>
+                      <th className="p-2 text-left">Device</th>
+                      <th className="p-2 text-left">Last Seen</th>
+                      <th className="p-2 text-left">Alert</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {children.map((c) => (
+                      <tr
+                        key={c.id}
+                        className="border-b hover:bg-blue-50 transition-all"
+                      >
+                        <td className="p-2">{c.id}</td>
+                        <td className="p-2">{c.name}</td>
+                        <td className="p-2">{c.age}</td>
+                        <td className="p-2">{c.deviceId}</td>
+                        <td className="p-2">{c.lastSeen}</td>
+                        <td
+                          className={`p-2 font-semibold ${
+                            c.alert !== "—" ? "text-red-600" : "text-gray-400"
+                          }`}
+                        >
+                          {c.alert}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
-  )
+  );
 }

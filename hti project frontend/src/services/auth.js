@@ -1,6 +1,5 @@
-// src/services/auth.js
-const TOKEN_KEY = 'cstr_token';
-const USER_KEY = 'cstr_user';
+const TOKEN_KEY = "token";
+const USER_KEY = "user";
 
 export function saveAuth(token, user) {
   localStorage.setItem(TOKEN_KEY, token);
@@ -9,8 +8,8 @@ export function saveAuth(token, user) {
 
 export function loadAuth() {
   const token = localStorage.getItem(TOKEN_KEY);
-  const user = localStorage.getItem(USER_KEY);
-  return { token, user: user ? JSON.parse(user) : null };
+  const user = JSON.parse(localStorage.getItem(USER_KEY) || "null");
+  return { token, user };
 }
 
 export function clearAuth() {

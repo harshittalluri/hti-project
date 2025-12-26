@@ -1,9 +1,10 @@
 package com.hti.safety.repository;
 
 import com.hti.safety.model.Child;
+import com.hti.safety.model.User;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.stereotype.Repository;
+import java.util.List;
 
-@Repository
 public interface ChildRepository extends JpaRepository<Child, Long> {
+    List<Child> findByParent(User parent);
 }

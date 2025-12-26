@@ -12,10 +12,12 @@ public class SecurityConfig {
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
             .csrf(csrf -> csrf.disable())
+            .cors(cors -> {}) // enable CORS using the CorsConfig bean
             .authorizeHttpRequests(auth -> auth
                 .anyRequest().permitAll()
-            )
-            .cors(); // let CorsConfig handle it
+            );
+
+        System.out.println("✅ Security filter configured (CORS + CSRF disabled)");
         return http.build();
     }
 }
